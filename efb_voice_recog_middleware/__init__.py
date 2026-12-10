@@ -15,10 +15,6 @@ import shutil
 from ehforwarderbot import coordinator, Middleware, Message, MsgType
 from ehforwarderbot.utils import get_config_path
 from . import __version__ as version
-from .engines.baidu import BaiduSpeech
-from .engines.azure import AzureSpeech
-from .engines.iflytek import IFlyTekSpeech
-from .engines.tencent import TencentSpeech
 
 
 class VoiceRecogMiddleware(Middleware):
@@ -43,22 +39,6 @@ class VoiceRecogMiddleware(Middleware):
         engines: Dict[str, Any] = self.config.get("speech_api", dict())
         # self.lang: str = self.config.get('language', 'zh')
 
-        if "baidu" in engines:
-            self.voice_engines.append(
-                BaiduSpeech(engines['baidu'])
-                )
-        if "azure" in engines:
-            self.voice_engines.append(
-                AzureSpeech(engines['azure'])
-            )
-        if "iflytek" in engines:
-            self.voice_engines.append(
-                IFlyTekSpeech(engines['iflytek'])
-            )
-        if "tencent" in engines:
-            self.voice_engines.append(
-                TencentSpeech(engines['tencent'])
-            )
 
     def load_config(self) -> Optional[Dict]:
         config_path: Path = get_config_path(self.middleware_id)
