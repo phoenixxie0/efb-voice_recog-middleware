@@ -4,6 +4,7 @@ import copy
 import threading
 import time
 import mimetypes
+import os
 from os import PathLike
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -125,9 +126,11 @@ class VoiceRecogMiddleware(Middleware):
                 return message
 
         audio: NamedTemporaryFile = NamedTemporaryFile(
-            suffix=mimetypes.guess_extension(audio_msg.mime)
+            suffix=mimetypes.guess_extension(audio_msg.mime),
+            delete=False,   # Windows: 允许按文件名再次打开（否则引擎 open() 会 Permission denied）
         )
         shutil.copyfileobj(audio_msg.file, audio)
+        audio.flush()
         audio.seek(0)
         audio_msg.file.seek(0)
         edited = copy.copy(audio_msg)
@@ -181,4 +184,11 @@ class VoiceRecogMiddleware(Middleware):
         message.edit_media = False
         coordinator.send_message(message)
 
-        audio.close()
+        try:
+            audio.close()
+        except Exception:
+            pass
+        try:
+            os.remove(audio.name)   # delete=False 需手动清理
+        except Exception:
+            pass
