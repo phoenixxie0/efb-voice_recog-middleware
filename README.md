@@ -122,6 +122,17 @@ speech_api:
 单模型 `siliconflow` 也支持同样两个键。日志文件路径示例：
 `~/.ehforwarderbot/profiles/default/phoenix.voice_recog/debug.log`（Windows：`%USERPROFILE%\.ehforwarderbot\profiles\default\phoenix.voice_recog\debug.log`）。
 
+## 编辑延迟（避免 "edit but does not exist in database" 竞态）
+
+语音识别很快（如硅基 ASR 0.4s）时，“把文本编辑进原语音消息”可能早于原始语音入库，导致 telegram master 回退成“另发一条新消息”。可在配置**顶层**（与 `auto` 同级）加：
+
+```yaml
+edit_delay: 1.0          # 发送编辑前的等待秒数（默认 1.0）
+edit_wait_timeout: 2.0   # 等待原消息入库的最长时间（默认 2.0）
+```
+
+中间件会在发送编辑前先短暂等待，并尽量轮询确认原消息已在 master 数据库中，从而把识别文本编辑进原语音消息、避免该提示。
+
 ## 许可
 
 AGPLv3+
