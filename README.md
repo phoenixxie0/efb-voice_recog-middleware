@@ -1,109 +1,76 @@
-# VoiceRecogMiddleware: A middleware for EFB 
+# VoiceRecogMiddleware（SiliconFlow 硅基流动版）
 
-## Notice
+EFB（EH Forwarder Bot）中间件：把收到的**语音消息**自动转成文字，并把文字**编辑进原语音消息**。
+本分支已从原版（Baidu / Azure / 讯飞 / 腾讯）**精简改造**为仅使用 **硅基流动(SiliconFlow)** 的语音转写接口。
 
-**Middleware ID**: `catbaron.voice_recog`
+- 中间件 ID：`phoenix.voice_recog`
+- 运行依赖：Python >= 3.6、`ehforwarderbot`、`requests`；处理 `amr` 等非常见音频格式时需要 `pydub` + 系统 `ffmpeg`
 
-**VoiceRecogMiddleware** is a middleware for EFB to recognize content of voice message.
-This middleware is modified based on `ehForwarderBot 1.0`
+## 安装
 
-![example](./example.jpg)
-
-- Baidu
-    - **Deprecated for now because my Baidu account is limited by Baidu**
-    - **由于我的Baidu账号不能正常登陆，因此对百度引擎的支持暂时停止。**
-    - API from Baidu is available for free. 
-    - You need to get `API_KEY` and `SECRET_KEY` following
-    http://ai.baidu.com/docs#/ASR-API-PRO/top
-- Azure Cognitive Service
-    - Azure Cognitive Service offers 5 audio hours per month for free.
-    - You need to get `Key1` and `Endpoint` from https://portal.azure.com/
-- IFlyTek
-    - IFlyTek offers 500 queries per day fro free to new users. Additional free bundles are available from 50,000 queries/90 days to 100,000 queries/year.
-    - You need to get `APPID`, `APISecret` and `APIKey` from https://console.xfyun.cn/services/iat
-- Tencent
-    - Tencent offers 15,000 queries for free per month.
-    - Chinese ID verification is required to use free service.
-    - You need to get `SecretID` and `SecretKey` from https://console.cloud.tencent.com/cam/capi
--  You need to use **VoiceRecogMiddleware** on top of
-   [EFB](https://ehforwarderbot.readthedocs.io). Please check the
-   document and install EFB first.
-
-## Dependense
-* Python >= 3.6
-* EFB >= 2.0.0b15
-* pydub
-
-## Install and configuration
-
-### Install 
-```
-pip install efb-voice_recog-middleware
+```bash
+pip install "git+https://github.com/phoenixxie0/efb-voice_recog-middleware.git"
 ```
 
-### Enable
+## 启用
 
-Register to EFB
-Following [this document](https://ehforwarderbot.readthedocs.io/en/latest/getting-started.html) to edit the config file. The config file by default is `$HOME/.ehforwarderbot/profiles/default/config.yaml`. It should look like:
+在 EFB 主配置 `config.yaml` 的 `middlewares:` 中加入：
 
 ```yaml
-master_channel: foo.demo_master
-slave_channels:
-- foo.demo_slave
-- bar.dummy
 middlewares:
-- foo.other_middlewares
-- catbaron.voice_recog
+  - phoenix.voice_recog
 ```
 
-You only need to add the last line to your config file.
+## 配置
 
-### Configure the middleware
+配置文件路径（按中间件 ID 自动生成）：
 
-The config file by default is `$HOME/.ehforwarderbot/profiles/default/catbaron.voice_recog/config.yaml`.
-Please create the config file if thers is not one.  Edit it as:
+- Linux / macOS：`$HOME/.ehforwarderbot/profiles/default/phoenix.voice_recog/config.yaml`
+- Windows：`%USERPROFILE%\.ehforwarderbot\profiles\default\phoenix.voice_recog\config.yaml`
+
+示例：
 
 ```yaml
-speech_api:
-    baidu:
-        api_key: API_KEY
-        secret_key: SECRET_KEY
-        # supported language:
-        #   zh, zh-x-en, en, zh-yue, zh-x-sichuan, zh-x-farfield
-        lang: zh
-    azure:
-        key1: KEY_1
-        endpoint: ENDPOINT
-        # supported language:
-        #   ar-EG, ar-SA, ar-AE, ar-KW, ar-QA, ca-ES,
-        #   da-DK, de-DE, en-AU, en-CA, en-GB, en-IN,
-        #   en-NZ, en-US, es-ES, es-MX, fi-FI, fr-CA,
-        #   fr-FR, gu-IN, hi-IN, it-IT, ja-JP, ko-KR,
-        #   mr-IN, nb-NO, nl-NL, pl-PL, pt-BR, pt-PT,
-        #   ru-RU, sv-SE, ta-IN, te-IN, zh-CN, zh-HK,
-        #   zh-TW, th-TH, tr-TR
-        lang: zh
-    tencent:
-        secret_id: SECRET_ID
-        secret_key: SECRET_KEY
-        # supported language: en, zh
-        lang: en
-    iflytek:
-        app_id: APP_ID
-        api_secret: API_SECRET
-        api_key: APP_KEY
-        # supported language: zh, en
-        lang: en
+# 是否自动识别收到的语音消息（true=自动；false=仅在 Master 端回复语音并发送 recog` 时识别）
 auto: true
+
+speech_api:
+  siliconflow:
+    # 必填：硅基流动 API Key（在 https://cloud.siliconflow.cn 获取）
+    api_key: "sk-你的Key"
+
+    # 语音识别模型；默认 FunAudioLLM/SenseVoiceSmall（免费，需账号实名）
+    # 可按需改成其它模型（以平台当前可用为准，部分模型免费）
+    model: "FunAudioLLM/SenseVoiceSmall"
+
+    # 仅用于消息前缀里显示的语种标签，接口本身会自动识别语言
+    lang: "zh"
+
+    # 可选：接口地址（一般无需修改）
+    endpoint: "https://api.siliconflow.cn/v1/audio/transcriptions"
+
+    # 可选：强制把音频转成 16k 单声道 wav 再上传（处理 amr 等格式时用；需 ffmpeg）
+    force_wav: false
+
+    # 可选：请求超时（秒）
+    timeout: 120
 ```
 
-Replace the section with all-caps to your own ones.
+### 常用模型
 
-Note that you may omit the section that you do not want to enable.
+- `FunAudioLLM/SenseVoiceSmall`：**默认**，中文/多语种，免费（需实名）。
+- `TeleAI/TeleSpeechASR`：电话/通用语音转写。
+- 其它（如 `Qwen/Qwen3-ASR-*` 等）以硅基流动控制台“模型”页为准；把 `model` 改成对应 ID 即可。
 
----
-Turn off `auto` if you want to disable auto recognition to all voice
-messages. Alternatively, you may reply <code>recog`</code> to a voice
-message to recognise it.
+## 使用
 
-### Restart EFB.
+- `auto: true`：收到语音消息即自动识别，并把文字附到该语音消息上。
+- 也可在 Master（如 Telegram）端**回复某条语音**并发送 `recog\`` 触发识别。
+
+## 消息样式
+
+识别结果样式为：`siliconflow(zh): 识别结果`
+
+## 许可
+
+AGPLv3+
