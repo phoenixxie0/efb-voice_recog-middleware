@@ -75,7 +75,7 @@ class VoiceRecogMiddleware(Middleware):
                     if len(data) > 1000:
                         data = data[:1000] + " ..."
                     results.append(
-                        f'\n{engine_name} ({lang}): {data}')
+                        f'\n{engine_name}({lang}): {data}')
                 except Exception as exc:
                     results.append(f'\n{engine_name} ({lang}): {repr(exc)}')
             return results
