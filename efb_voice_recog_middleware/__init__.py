@@ -127,7 +127,9 @@ class VoiceRecogMiddleware(Middleware):
 
         audio: NamedTemporaryFile = NamedTemporaryFile(
             suffix=mimetypes.guess_extension(audio_msg.mime),
-            delete=False,   # Windows: 允许按文件名再次打开（否则引擎 open() 会 Permission denied）
+            # 自动识别系统：仅 Windows 需要 delete=False（O_TEMPORARY 独占，按文件名重开会 Permission denied）；
+            # 其它系统保持默认 delete=True（可自动清理，且按文件名重开不受限）。
+            delete=(os.name != "nt"),
         )
         shutil.copyfileobj(audio_msg.file, audio)
         audio.flush()
@@ -188,7 +190,8 @@ class VoiceRecogMiddleware(Middleware):
             audio.close()
         except Exception:
             pass
-        try:
-            os.remove(audio.name)   # delete=False 需手动清理
-        except Exception:
-            pass
+        if os.name == "nt":
+            try:
+                os.remove(audio.name)   # 仅 Windows 用了 delete=False，需手动清理
+            except Exception:
+                pass
