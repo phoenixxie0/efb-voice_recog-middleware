@@ -75,20 +75,20 @@ class VoiceRecogMiddleware(Middleware):
         '''
         with ThreadPoolExecutor(max_workers=5) as exe:
             futures = {
-                exe.submit(e.recognize, file): (e.engine_name, e.lang)
+                exe.submit(e.recognize, file): e.engine_name
                 for e in self.voice_engines
             }
             show_label = bool(self.config.get('show_engine_label', False))
             results = []
             for future in as_completed(futures):
-                engine_name, lang = futures[future]
+                engine_name = futures[future]
                 try:
                     data = "; ".join(future.result())
                     if len(data) > 1000:
                         data = data[:1000] + " ..."
-                    results.append(f'\n{engine_name}({lang}): {data}' if show_label else data)
+                    results.append(f'\n{engine_name}: {data}' if show_label else data)
                 except Exception as exc:
-                    results.append((f'\n{engine_name}({lang}): {repr(exc)}') if show_label else repr(exc))
+                    results.append((f'\n{engine_name}: {repr(exc)}') if show_label else repr(exc))
             return results
 
     @staticmethod
