@@ -78,6 +78,7 @@ class VoiceRecogMiddleware(Middleware):
                 exe.submit(e.recognize, file): (e.engine_name, e.lang)
                 for e in self.voice_engines
             }
+            show_label = bool(self.config.get('show_engine_label', False))
             results = []
             for future in as_completed(futures):
                 engine_name, lang = futures[future]
@@ -85,10 +86,9 @@ class VoiceRecogMiddleware(Middleware):
                     data = "; ".join(future.result())
                     if len(data) > 1000:
                         data = data[:1000] + " ..."
-                    results.append(
-                        f'\n{engine_name}({lang}): {data}')
+                    results.append(f'\n{engine_name}({lang}): {data}' if show_label else data)
                 except Exception as exc:
-                    results.append(f'\n{engine_name} ({lang}): {repr(exc)}')
+                    results.append((f'\n{engine_name}({lang}): {repr(exc)}') if show_label else repr(exc))
             return results
 
     @staticmethod
