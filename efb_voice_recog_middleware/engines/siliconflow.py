@@ -9,7 +9,6 @@
 配置（中间件配置 config.yaml 的 speech_api.siliconflow）：
     api_key: "sk-...."                      # 必填：硅基流动 API Key
     model: "FunAudioLLM/SenseVoiceSmall"    # 模型名，可改（部分模型免费）
-    lang: "zh"                              # 仅用于消息里显示的语种标签
     endpoint: "https://api.siliconflow.cn/v1/audio/transcriptions"  # 可选
     force_wav: false                        # 可选：强制转 16k 单声道 wav 再传(需 ffmpeg)
     timeout: 120                            # 可选：请求超时(秒)

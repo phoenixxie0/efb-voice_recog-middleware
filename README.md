@@ -43,9 +43,6 @@ speech_api:
     # 可按需改成其它模型（以平台当前可用为准，部分模型免费）
     model: "FunAudioLLM/SenseVoiceSmall"
 
-    # 仅用于消息前缀里显示的语种标签，接口本身会自动识别语言
-    lang: "zh"
-
     # 可选：接口地址（一般无需修改）
     endpoint: "https://api.siliconflow.cn/v1/audio/transcriptions"
 
@@ -69,7 +66,7 @@ speech_api:
 
 ## 消息样式
 
-识别结果样式为：`siliconflow(zh): 识别结果`
+识别结果**默认直接显示转写文本**（不带引擎前缀）。如需带前缀，见下文 `show_engine_label`（显示为 `引擎名: 文本`）。
 
 ## 多模型共识 + GSR 润色（可选）
 
@@ -79,7 +76,6 @@ speech_api:
 speech_api:
   siliconflow_multi:
     api_key: "sk-你的Key"
-    lang: "zh"
     # 保真共识用的“纯转写”模型（建议跨厂商组合）
     models_transcribe:
       - "FunAudioLLM/SenseVoiceSmall"       # 免费
@@ -135,10 +131,10 @@ edit_wait_timeout: 2.0   # 等待原消息入库的最长时间（默认 2.0）
 
 ## 是否显示引擎前缀
 
-默认**只显示识别文本**（单引擎时更干净）。若想恢复“引擎名(lang): 文本”的前缀（多引擎对比时有用），在配置**顶层**加：
+默认**只显示识别文本**（单引擎时更干净）。若想恢复“引擎名: 文本”的前缀（多引擎对比时有用），在配置**顶层**加：
 
 ```yaml
-show_engine_label: false   # 默认 false：只显示转写文本；true：显示 "siliconflow(zh): 文本"
+show_engine_label: false   # 默认 false：只显示转写文本；true：显示 "引擎名: 文本"
 ```
 
 ## 许可

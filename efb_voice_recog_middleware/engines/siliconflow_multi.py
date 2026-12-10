@@ -6,7 +6,6 @@
 
 配置示例（config.yaml 的 speech_api.siliconflow_multi）：
     api_key: "sk-....."
-    lang: "zh"
     models_transcribe:
       - "FunAudioLLM/SenseVoiceSmall"
       - "XingChenAGI/XingChenASR-V3.2"
