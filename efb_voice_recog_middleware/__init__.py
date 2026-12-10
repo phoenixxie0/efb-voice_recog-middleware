@@ -15,6 +15,7 @@ import shutil
 from ehforwarderbot import coordinator, Middleware, Message, MsgType
 from ehforwarderbot.utils import get_config_path
 from . import __version__ as version
+from .engines.siliconflow import SiliconFlowSpeech
 
 
 class VoiceRecogMiddleware(Middleware):
@@ -37,6 +38,10 @@ class VoiceRecogMiddleware(Middleware):
         super().__init__()
         self.config: Dict[str: Any] = self.load_config()
         engines: Dict[str, Any] = self.config.get("speech_api", dict())
+        if "siliconflow" in engines:
+            self.voice_engines.append(
+                SiliconFlowSpeech(engines["siliconflow"])
+            )
         # self.lang: str = self.config.get('language', 'zh')
 
 
