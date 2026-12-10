@@ -13,6 +13,8 @@
     endpoint: "https://api.siliconflow.cn/v1/audio/transcriptions"  # 可选
     force_wav: false                        # 可选：强制转 16k 单声道 wav 再传(需 ffmpeg)
     timeout: 120                            # 可选：请求超时(秒)
+    debug: false                            # 可选：true 时在配置目录写 debug.log
+    debug_log_name: debug.log               # 可选：日志文件名
 """
 import io
 import os
@@ -20,6 +22,7 @@ import os
 import requests
 
 from . import SpeechEngine
+from ._debug import make_debug
 
 
 class SiliconFlowSpeech(SpeechEngine):
@@ -38,6 +41,7 @@ class SiliconFlowSpeech(SpeechEngine):
         self.timeout = int(cfg.get("timeout", 120))
         if not self.api_key:
             raise ValueError("硅基流动引擎缺少 api_key（请在配置 speech_api.siliconflow.api_key 填写）")
+        self.debug = make_debug(cfg)
 
     def _read_raw(self, file):
         # 读取音频原始字节（支持路径字符串或 'rb' 文件对象）
@@ -51,30 +55,33 @@ class SiliconFlowSpeech(SpeechEngine):
             return f.read()
 
     def recognize(self, file, lang=""):
-        # file 通常是音频文件路径(str)，也可能是 'rb' 文件对象
-        name = getattr(file, "name", None) or (file if isinstance(file, str) else "audio")
-        ext = os.path.splitext(str(name))[1].lower()
-        supported = ext in (".mp3", ".wav", ".m4a", ".flac", ".ogg")
+        try:
+            # file 通常是音频文件路径(str)，也可能是 'rb' 文件对象
+            name = getattr(file, "name", None) or (file if isinstance(file, str) else "audio")
+            ext = os.path.splitext(str(name))[1].lower()
+            supported = ext in (".mp3", ".wav", ".m4a", ".flac", ".ogg")
 
-        if supported and not self.force_wav:
-            # 受支持格式直接上传
-            audio_bytes = self._read_raw(file)
-            fname = "audio" + ext
-            mime = "audio/mpeg" if ext == ".mp3" else "application/octet-stream"
-        else:
-            # 用 pydub 转 16kHz 单声道 wav（依赖 ffmpeg；兼容 amr 等格式）
-            import pydub
-            seg = pydub.AudioSegment.from_file(file).set_frame_rate(16000).set_channels(1)
-            buf = io.BytesIO()
-            seg.export(buf, format="wav")
-            audio_bytes = buf.getvalue()
-            fname, mime = "audio.wav", "audio/wav"
+            if supported and not self.force_wav:
+                audio_bytes = self._read_raw(file)
+                fname = "audio" + ext
+                mime = "audio/mpeg" if ext == ".mp3" else "application/octet-stream"
+            else:
+                import pydub
+                seg = pydub.AudioSegment.from_file(file).set_frame_rate(16000).set_channels(1)
+                buf = io.BytesIO()
+                seg.export(buf, format="wav")
+                audio_bytes = buf.getvalue()
+                fname, mime = "audio.wav", "audio/wav"
 
-        headers = {"Authorization": "Bearer %s" % self.api_key}
-        files = {"file": (fname, audio_bytes, mime)}
-        data = {"model": self.model}
-        resp = requests.post(self.endpoint, headers=headers, files=files, data=data, timeout=self.timeout)
-        resp.raise_for_status()
-        j = resp.json()
-        text = (j.get("text") if isinstance(j, dict) else "") or ""
-        return [text]  # 中间件会用 "; ".join(返回的列表)
+            headers = {"Authorization": "Bearer %s" % self.api_key}
+            files = {"file": (fname, audio_bytes, mime)}
+            data = {"model": self.model}
+            resp = requests.post(self.endpoint, headers=headers, files=files, data=data, timeout=self.timeout)
+            resp.raise_for_status()
+            j = resp.json()
+            text = (j.get("text") if isinstance(j, dict) else "") or ""
+            self.debug("[siliconflow] model=%s 音频=%s -> %r" % (self.model, name, text))
+            return [text]  # 中间件会用 "; ".join(返回的列表)
+        except Exception as e:
+            self.debug("[siliconflow] model=%s 音频=%s 识别失败: %r" % (getattr(self, "model", "?"), file, e))
+            raise

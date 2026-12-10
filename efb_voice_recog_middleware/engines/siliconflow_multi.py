@@ -1,5 +1,5 @@
 # coding: utf-8
-"""硅基流动 多模型引擎：保真共识 + 可选 GSR 优先润色。
+"""硅基流动 多模型引擎：保真共识 + 可选 GSR 优先润色 + 调试日志。
 
 - models_transcribe：纯转写模型组合，短音频取“众数”、长音频取“相似度中心(medoid)”，得到忠实文本。
 - gsr：生成式(语义优化)模型，作为可选开关；开启后作为**主输出(最高优先级)**，失败则回退保真共识。
@@ -11,26 +11,31 @@
       - "FunAudioLLM/SenseVoiceSmall"
       - "XingChenAGI/XingChenASR-V3.2"
       - "Qwen/Qwen3-ASR-1.7B"
-    short_threshold_sec: 10        # 音频 <= 该秒数视为短语音(众数)；否则长语音(medoid)
-    short_threshold_chars: 20      # 拿不到时长时，用文本字数兜底判断
+    short_threshold_sec: 10
+    short_threshold_chars: 20
     timeout: 180
     fallback_model: "FunAudioLLM/SenseVoiceSmall"
     gsr:
-      enable: false                # 总开关，默认关
+      enable: false
       model: "XingChenAGI/XingChenGSR-V1.0"
-      only_when: "long"            # any | long | short  —— 何时启用 GSR 优先
+      only_when: "long"        # any | long | short
       timeout: 120
-    show_both: false               # true 时同时给出“忠实/润色”两版
+    show_both: false
+    debug: false               # true：在配置目录写 debug.log，记录各模型结果/对比过程/GSR 决定
+    debug_log_name: debug.log
 """
+import os
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from . import SpeechEngine
 from .siliconflow import SiliconFlowSpeech
-from ._consensus import choose
+from ._consensus import choose, normalize, similarity
+from ._debug import make_debug
 
 
 class SiliconFlowMultiSpeech(SpeechEngine):
-    engine_name = "siliconflow"          # 消息样式：siliconflow(zh): 结果
+    engine_name = "siliconflow"
     lang_list = ["zh", "en", "auto"]
 
     def __init__(self, cfg: dict):
@@ -53,14 +58,13 @@ class SiliconFlowMultiSpeech(SpeechEngine):
         self.gsr_timeout = int(gsr.get("timeout", 120))
         self.show_both = bool(cfg.get("show_both", False))
 
-        # 每个转写模型建一个子引擎（复用单模型 SiliconFlowSpeech）
+        self.debug = make_debug(cfg)
         self._engines = [SiliconFlowSpeech({
             "api_key": self.api_key, "model": m, "endpoint": self.endpoint,
             "lang": self.lang, "timeout": self.timeout}) for m in self.models]
 
     @staticmethod
     def _local_duration(file):
-        """本地快速取音频时长(秒)，用 pydub(需 ffmpeg)；失败返回 None。"""
         try:
             import pydub
             return float(pydub.AudioSegment.from_file(file).duration_seconds)
@@ -75,7 +79,6 @@ class SiliconFlowMultiSpeech(SpeechEngine):
             return (getattr(engine, "model", "?"), None, repr(e))
 
     def _want_gsr(self, mode):
-        # mode: 'short' | 'long' | None
         if not self.gsr_enable:
             return False
         if self.gsr_only_when == "any":
@@ -87,19 +90,22 @@ class SiliconFlowMultiSpeech(SpeechEngine):
         return mode == "long"
 
     def recognize(self, file, lang=""):
+        dbg = self.debug
         dur = self._local_duration(file)
         mode = None
         if dur is not None:
             mode = "short" if dur <= self.short_sec else "long"
+        dbg("[MULTI] 开始: 文件=%s 本地时长=%s 时长模式=%s 转写模型=%s | gsr.enable=%s only_when=%s"
+            % (os.path.basename(str(file)), dur, mode, self.models, self.gsr_enable, self.gsr_only_when))
 
-        # 需要时把 GSR 一起并行跑（短音频在 only_when=long 时不会白等 GSR）
         if mode is not None:
             run_gsr_now = self._want_gsr(mode)
         else:
             run_gsr_now = self.gsr_enable and self.gsr_only_when == "any"
         gsr_engine = SiliconFlowSpeech({
-            "api_key": self.api_key, "model": self.gsr_model,
-            "endpoint": self.endpoint, "lang": self.lang, "timeout": self.gsr_timeout}) if run_gsr_now else None
+            "api_key": self.api_key, "model": self.gsr_model, "endpoint": self.endpoint,
+            "lang": self.lang, "timeout": self.gsr_timeout}) if run_gsr_now else None
+        dbg("[MULTI] 本轮是否并行跑GSR: %s" % bool(gsr_engine))
 
         tasks = list(self._engines) + ([gsr_engine] if gsr_engine else [])
         with ThreadPoolExecutor(max_workers=max(1, len(tasks))) as ex:
@@ -110,32 +116,59 @@ class SiliconFlowMultiSpeech(SpeechEngine):
             if eng is gsr_engine:
                 if txt:
                     gsr_text = txt
-            elif txt:
-                trans.append(txt)
+                dbg("[MULTI] GSR模型 %s -> %r%s" % (name, txt, ("  错误:" + err) if err else ""))
+            else:
+                if txt:
+                    trans.append((name, txt))
+                dbg("[MULTI] 转写模型 %s -> %r%s" % (name, txt, ("  错误:" + err) if err else ""))
 
         if mode is None:
-            maxlen = max([len(t) for t in trans], default=0)
+            maxlen = max([len(t) for _, t in trans], default=0)
             mode = "short" if maxlen <= self.short_chars else "long"
+            dbg("[MULTI] 时长未知，按文本长度判定模式=%s (最长%d字)" % (mode, maxlen))
 
-        faithful = choose(trans, short=(mode == "short"))
+        faithful = choose([t for _, t in trans], short=(mode == "short"))
+        try:
+            raw_texts = [t for _, t in trans]
+            if mode == "short":
+                cnt = Counter(normalize(t) for t in raw_texts)
+                dbg("[MULTI] 短语音众数统计(归一化): %s" % dict(cnt))
+            else:
+                for i, (nm, t) in enumerate(trans):
+                    ti = normalize(t)
+                    sims = [similarity(ti, normalize(u)) for j, (nm2, u) in enumerate(trans) if j != i]
+                    avg = sum(sims) / len(sims) if sims else 0.0
+                    dbg("[MULTI] medoid打分 %s 平均相似度=%.3f" % (nm, avg))
+        except Exception:
+            pass
+        dbg("[MULTI] 保真共识结果= %r" % faithful)
 
-        # 时长未知、刚开始没并行跑 GSR，但当前判定需要 GSR → 补跑一次
         if gsr_text is None and not run_gsr_now and self._want_gsr(mode):
             try:
                 ge = SiliconFlowSpeech({
-                    "api_key": self.api_key, "model": self.gsr_model,
-                    "endpoint": self.endpoint, "lang": self.lang, "timeout": self.gsr_timeout})
+                    "api_key": self.api_key, "model": self.gsr_model, "endpoint": self.endpoint,
+                    "lang": self.lang, "timeout": self.gsr_timeout})
                 out = ge.recognize(file)
                 gsr_text = out[0] if out else None
-            except Exception:
+                dbg("[MULTI] 补跑GSR(%s) -> %r" % (self.gsr_model, gsr_text))
+            except Exception as e:
                 gsr_text = None
+                dbg("[MULTI] 补跑GSR失败: %r" % e)
 
-        if self._want_gsr(mode) and gsr_text:
+        use_gsr = self._want_gsr(mode) and bool(gsr_text)
+        dbg("[MULTI] GSR采用=%s (enable=%s only_when=%s mode=%s gsr_text空=%s)"
+            % (use_gsr, self.gsr_enable, self.gsr_only_when, mode, not bool(gsr_text)))
+
+        if use_gsr:
             if self.show_both and faithful:
-                return ["忠实: %s\n润色(GSR): %s" % (faithful, gsr_text)]
-            return [gsr_text]
-        if faithful:
-            return [faithful]
-        if gsr_text:
-            return [gsr_text]
-        return ["[语音识别失败]"]
+                res = ["忠实: %s\n润色(GSR): %s" % (faithful, gsr_text)]
+            else:
+                res = [gsr_text]
+        elif faithful:
+            res = [faithful]
+        elif gsr_text:
+            res = [gsr_text]
+        else:
+            res = ["[语音识别失败]"]
+        dbg("[MULTI] 最终返回= %r" % res)
+        return res

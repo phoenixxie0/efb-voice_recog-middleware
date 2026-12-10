@@ -38,15 +38,18 @@ class VoiceRecogMiddleware(Middleware):
         super().__init__()
         self.config: Dict[str: Any] = self.load_config()
         engines: Dict[str, Any] = self.config.get("speech_api", dict())
+        _cfg_dir = str(get_config_path(self.middleware_id).parent)  # 配置目录(debug 日志写在此)
         if "siliconflow" in engines:
+            _c = dict(engines["siliconflow"]); _c.setdefault("_config_dir", _cfg_dir)
             self.voice_engines.append(
-                SiliconFlowSpeech(engines["siliconflow"])
+                SiliconFlowSpeech(_c)
             )
         if "siliconflow_multi" in engines:
             # 懒加载：未启用该引擎时不导入其模块
             from .engines.siliconflow_multi import SiliconFlowMultiSpeech
+            _c = dict(engines["siliconflow_multi"]); _c.setdefault("_config_dir", _cfg_dir)
             self.voice_engines.append(
-                SiliconFlowMultiSpeech(engines["siliconflow_multi"])
+                SiliconFlowMultiSpeech(_c)
             )
         # self.lang: str = self.config.get('language', 'zh')
 
