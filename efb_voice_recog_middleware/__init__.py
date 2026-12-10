@@ -26,8 +26,8 @@ class VoiceRecogMiddleware(Middleware):
             Eana Hufwe <https://1a23.com>
     """
 
-    middleware_id: str = "catbaron.voice_recog"
-    middleware_name: str = "Voice Recognition Middleware"
+    middleware_id: str = "phoenix.voice_recog"
+    middleware_name: str = "Phoenix Voice Recognition Middleware (SiliconFlow)"
     __version__ = version.__version__
     logger: logging.Logger = logging.getLogger(
         "plugins.%s.VoiceRecogMiddleware" % middleware_id)

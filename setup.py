@@ -14,7 +14,7 @@ setup(
     packages=find_packages(exclude=["*.tests", "*.tests.*", "tests.*", "tests"]),
     version=__version__,
     description='WeChat Middleware for EH Forwarder Bot to convert voice to text,\
-                based on Baidu and Microsoft API.',
+                based on SiliconFlow (硅基流动) ASR API.',
     long_description=long_description,
     long_description_content_type="text/markdown",
     include_package_data=True,
@@ -40,10 +40,9 @@ setup(
         "ehforwarderbot>=2.0.0b5",
         "PyYaml",
         "pydub>=0.23.1",
-        "tencentcloud-sdk-python",
-        "websocket_client >= 0.59.0"
+        "requests"
     ],
     entry_points={
-        'ehforwarderbot.middleware': 'catbaron.voice_recog = efb_voice_recog_middleware:VoiceRecogMiddleware'
+        'ehforwarderbot.middleware': 'phoenix.voice_recog = efb_voice_recog_middleware:VoiceRecogMiddleware'
     }
 )
