@@ -2,6 +2,7 @@
 import logging
 import copy
 import threading
+import time
 import mimetypes
 from os import PathLike
 from pathlib import Path
@@ -155,6 +156,25 @@ class VoiceRecogMiddleware(Middleware):
             message.text = ""
         message.text += reply_text
         message.text = message.text[:4000]
+
+        # 避免与“原始语音消息入库”的竞态：稍等，并尽量等到该消息已在 master 数据库中再编辑，
+        # 否则 telegram master 会提示 "Was supposed to edit ... does not exist in database"。
+        delay = float(self.config.get('edit_delay', 1.0))
+        if delay > 0:
+            time.sleep(delay)
+        try:
+            deadline = time.time() + float(self.config.get('edit_wait_timeout', 2.0))
+            while time.time() < deadline:
+                try:
+                    if coordinator.master.get_message_by_id(chat=message.chat, msg_id=message.uid) is not None:
+                        break
+                except NotImplementedError:
+                    break
+                except Exception:
+                    pass
+                time.sleep(0.15)
+        except Exception:
+            pass
 
         # message.file = None
         message.edit = True
