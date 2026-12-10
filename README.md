@@ -71,6 +71,38 @@ speech_api:
 
 识别结果样式为：`siliconflow(zh): 识别结果`
 
+## 多模型共识 + GSR 润色（可选）
+
+除单模型 `siliconflow` 外，另有 `siliconflow_multi`：**多个转写模型共识**得到忠实文本，并可选开启 **GSR（生成式/语义优化）优先**输出更自然可读的文本。启用它时**不要**同时启用 `siliconflow`（否则会有两条结果）。
+
+```yaml
+speech_api:
+  siliconflow_multi:
+    api_key: "sk-你的Key"
+    lang: "zh"
+    # 保真共识用的“纯转写”模型（建议跨厂商组合）
+    models_transcribe:
+      - "FunAudioLLM/SenseVoiceSmall"       # 免费
+      - "XingChenAGI/XingChenASR-V3.2"
+      - "Qwen/Qwen3-ASR-1.7B"
+    short_threshold_sec: 10   # 音频 <= 10s 视为短语音 → 取众数；否则长语音 → 取相似度中心(medoid)
+    short_threshold_chars: 20 # 拿不到时长时用文本字数兜底
+    timeout: 180
+    fallback_model: "FunAudioLLM/SenseVoiceSmall"
+    show_both: false          # true：同时输出“忠实 / 润色(GSR)”两版
+    gsr:
+      enable: false           # 默认关；打开则 GSR 作为主输出(最高优先级)
+      model: "XingChenAGI/XingChenGSR-V1.0"
+      only_when: "long"       # any | long | short —— 何时启用 GSR（建议 long）
+      timeout: 120
+```
+
+行为：
+- `gsr.enable=false`（默认）：只做保真共识，短语音众数 / 长语音 medoid，输出忠实文本，延迟最低。
+- `gsr.enable=true`：GSR 优先，直接取 GSR 的润色文本；GSR 失败/超时则回退到保真共识。
+  - `only_when=long`：短语音仍走快速众数，只有长对话才用 GSR 润色（推荐）。
+- 说明：GSR 是“生成式语义优化”，会**改写**文本（更通顺但可能偏离原话），属可选可读版；桥接需保真时请保持关闭。
+
 ## 许可
 
 AGPLv3+
