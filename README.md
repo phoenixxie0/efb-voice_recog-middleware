@@ -103,6 +103,25 @@ speech_api:
   - `only_when=long`：短语音仍走快速众数，只有长对话才用 GSR 润色（推荐）。
 - 说明：GSR 是“生成式语义优化”，会**改写**文本（更通顺但可能偏离原话），属可选可读版；桥接需保真时请保持关闭。
 
+## 调试日志（可选）
+
+在对应引擎配置下加 `debug: true`，即会在**配置目录**（与 `config.yaml` 同目录）追加写日志文件（默认 `debug.log`），记录转换全过程：
+
+- 每个引擎/模型**识别到了什么**（含错误信息）；
+- 共识**对比过程**：短语音的众数统计、长语音的 medoid 平均相似度打分、最终忠实文本；
+- **GSR** 是否启用、模式(short/long)、是否并行/补跑、GSR 文本、以及最终是否采用（含原因）。
+
+```yaml
+speech_api:
+  siliconflow_multi:
+    api_key: "sk-..."
+    debug: true                # 开启调试日志
+    debug_log_name: debug.log  # 可选
+    # ... 其它配置同上
+```
+单模型 `siliconflow` 也支持同样两个键。日志文件路径示例：
+`~/.ehforwarderbot/profiles/default/phoenix.voice_recog/debug.log`（Windows：`%USERPROFILE%\.ehforwarderbot\profiles\default\phoenix.voice_recog\debug.log`）。
+
 ## 许可
 
 AGPLv3+
