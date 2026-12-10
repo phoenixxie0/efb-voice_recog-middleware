@@ -42,6 +42,12 @@ class VoiceRecogMiddleware(Middleware):
             self.voice_engines.append(
                 SiliconFlowSpeech(engines["siliconflow"])
             )
+        if "siliconflow_multi" in engines:
+            # 懒加载：未启用该引擎时不导入其模块
+            from .engines.siliconflow_multi import SiliconFlowMultiSpeech
+            self.voice_engines.append(
+                SiliconFlowMultiSpeech(engines["siliconflow_multi"])
+            )
         # self.lang: str = self.config.get('language', 'zh')
 
 
